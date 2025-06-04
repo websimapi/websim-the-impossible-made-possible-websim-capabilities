@@ -210,9 +210,11 @@
                 
                 setIsSubmitting(true);
                 try {
+                    const currentUser = await window.websim.getCurrentUser();
                     await room.collection('comment').create({
                         impossibility_id: impossibility.id,
-                        content: newComment
+                        content: newComment,
+                        username: currentUser.username 
                     });
                     setNewComment('');
                 } catch (error) {
@@ -324,28 +326,60 @@
         function SubmissionForm({ onSubmit, onClose }) {
             const [formData, setFormData] = useState({
                 title: '',
-                description: '',
-                solution: '',
-                category: 'Technical'
+                description: ''
             });
             const [isSubmitting, setIsSubmitting] = useState(false);
+            const [error, setError] = useState(null);
             
-            const categories = ['Technical', 'Creative', 'Business', 'Gaming', 'AI/ML', 'Mobile', 'Desktop', 'Other'];
+            const availableCategories = ['Technical', 'Creative', 'Business', 'Gaming', 'AI/ML', 'Mobile', 'Desktop', 'Other'];
             
             const handleSubmit = async (e) => {
                 e.preventDefault();
-                if (isSubmitting) return;
-                
+                if (isSubmitting || !formData.title.trim() || !formData.description.trim()) {
+                    setError("Title and description cannot be empty.");
+                    return;
+                }
+                setError(null);
                 setIsSubmitting(true);
+                
                 try {
+                    const prompt = `A user has described something they think is impossible in WebSim.
+Title: ${formData.title}
+Description: ${formData.description}
+
+Your task is to:
+1. Explain how WebSim's capabilities (database, multiplayer, AI, file uploads, etc.) could actually make this work. This will be the 'solution'.
+2. Categorize this 'impossibility' into one of the following categories: ${availableCategories.join(', ')}. If none fit well, choose 'Other'.
+
+Please provide your response in JSON format with two keys: "solution" (string, detailed explanation) and "category" (string, one of the provided categories).
+Example: {"solution": "WebSim's database can be used to store [X], and its real-time features allow [Y]...", "category": "Technical"}`;
+
+                    const llmResponse = await window.websim.chat.completions.create({
+                        messages: [{ role: "user", content: prompt }],
+                        json: true,
+                    });
+                    
+                    const parsedResponse = JSON.parse(llmResponse.content);
+                    
+                    if (!parsedResponse.solution || !parsedResponse.category) {
+                        throw new Error("LLM response was not in the expected format.");
+                    }
+                    
+                    const currentUser = await window.websim.getCurrentUser();
+
                     await room.collection('impossibility').create({
-                        ...formData,
-                        likes: 0
+                        title: formData.title,
+                        description: formData.description,
+                        solution: parsedResponse.solution,
+                        category: availableCategories.includes(parsedResponse.category) ? parsedResponse.category : 'Other',
+                        likes: 0,
+                        username: currentUser.username 
                     });
                     onSubmit();
                     onClose();
-                } catch (error) {
-                    console.error('Failed to submit:', error);
+                } catch (err) {
+                    console.error('Failed to submit:', err);
+                    setError(`Submission failed: ${err.message}. Please try again.`);
                 } finally {
                     setIsSubmitting(false);
                 }
@@ -359,6 +393,8 @@
                             <button type="button" onClick={onClose} className="text-white hover:text-red-400 text-2xl">✕</button>
                         </div>
                         
+                        {error && <div className="mb-4 p-3 bg-red-500/30 text-red-300 rounded-md">{error}</div>}
+
                         <div className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium mb-2">What seems impossible in WebSim?</label>
@@ -378,34 +414,14 @@
                                     value={formData.description}
                                     onChange={(e) => setFormData({...formData, description: e.target.value})}
                                     placeholder="Explain why this would typically be considered impossible in a web environment..."
-                                    className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:outline-none focus:border-purple-400 h-24"
-                                    required
-                                />
-                            </div>
-                            
-                            <div>
-                                <label className="block text-sm font-medium mb-2">How WebSim actually makes it possible:</label>
-                                <textarea
-                                    value={formData.solution}
-                                    onChange={(e) => setFormData({...formData, solution: e.target.value})}
-                                    placeholder="Explain how WebSim's capabilities (database, multiplayer, AI, file uploads, etc.) could actually make this work..."
                                     className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:outline-none focus:border-purple-400 h-32"
                                     required
                                 />
                             </div>
-                            
-                            <div>
-                                <label className="block text-sm font-medium mb-2">Category</label>
-                                <select
-                                    value={formData.category}
-                                    onChange={(e) => setFormData({...formData, category: e.target.value})}
-                                    className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-purple-400"
-                                >
-                                    {categories.map(cat => (
-                                        <option key={cat} value={cat} className="bg-gray-800">{cat}</option>
-                                    ))}
-                                </select>
-                            </div>
+                        </div>
+                        
+                        <div className="mt-4 text-sm text-gray-300">
+                            <p>Our AI will generate the "How WebSim makes it possible" section and categorize your idea based on your input.</p>
                         </div>
                         
                         <div className="flex space-x-4 mt-6">
@@ -414,7 +430,7 @@
                                 disabled={isSubmitting}
                                 className="flex-1 bg-purple-500 hover:bg-purple-600 disabled:bg-gray-500 disabled:opacity-50 py-2 rounded-lg transition-all"
                             >
-                                {isSubmitting ? 'Submitting...' : 'Submit Impossibility'}
+                                {isSubmitting ? 'Submitting with AI...' : 'Submit Impossibility'}
                             </button>
                             <button
                                 type="button"
@@ -433,13 +449,22 @@
             const [selectedIdea, setSelectedIdea] = useState(null);
             const [showSubmitForm, setShowSubmitForm] = useState(false);
             const [filter, setFilter] = useState('all');
-            const {data: impossibilities, loading} = useQuery(room.collection('impossibility'));
+            // Query to fetch impossibilities along with user data
+            const {data: impossibilitiesData, loading} = useQuery(room.query(
+              `SELECT i.id, i.title, i.description, i.solution, i.category, i.likes, i.created_at, u.username 
+               FROM public.impossibility i
+               LEFT JOIN public.user u ON i.user_id = u.id
+               ORDER BY i.created_at DESC`
+            ));
+
+            const impossibilities = impossibilitiesData || [];
             
             // Add default impossibility on first load
             useEffect(() => {
                 const addDefaultImpossibility = async () => {
-                    if (impossibilities && impossibilities.length === 0) {
+                    if (impossibilities && impossibilities.length === 0 && !loading) {
                         try {
+                            const currentUser = await window.websim.getCurrentUser();
                             await room.collection('impossibility').create({
                                 title: "You can't create a full desktop operating system in WebSim",
                                 description: "Creating a complete desktop operating system seems impossible in a web environment. Operating systems need low-level hardware access, file system management, process scheduling, device drivers, and complex window management - all things that browsers typically don't allow for security reasons.",
@@ -465,7 +490,8 @@
 
 The result? A fully functional desktop OS that runs in any browser, supports multiple users, persists data, and feels surprisingly native!`,
                                 category: "Technical",
-                                likes: 0
+                                likes: 0,
+                                username: currentUser.username 
                             });
                         } catch (error) {
                             console.error('Failed to add default impossibility:', error);
@@ -482,7 +508,7 @@ The result? A fully functional desktop OS that runs in any browser, supports mul
                 filter === 'all' || item.category === filter
             ) || [];
             
-            const categories = ['all', ...(impossibilities ? [...new Set(impossibilities.map(i => i.category))] : [])];
+            const categories = ['all', ...(impossibilities ? [...new Set(impossibilities.map(i => i.category).filter(Boolean))] : [])];
             
             return (
                 <div className="min-h-screen">
@@ -531,7 +557,7 @@ The result? A fully functional desktop OS that runs in any browser, supports mul
                         </div>
                         
                         {/* Ideas Gallery */}
-                        {loading ? (
+                        {loading && impossibilities.length === 0 ? ( 
                             <div className="text-center">
                                 <div className="text-2xl text-gray-300">Loading impossibilities<span className="typing-indicator"></span></div>
                             </div>
@@ -565,7 +591,7 @@ The result? A fully functional desktop OS that runs in any browser, supports mul
                     
                     {showSubmitForm && (
                         <SubmissionForm 
-                            onSubmit={() => {}} 
+                            onSubmit={() => { /* Optionally refresh data or show success message */}} 
                             onClose={() => setShowSubmitForm(false)} 
                         />
                     )}
@@ -583,4 +609,3 @@ The result? A fully functional desktop OS that runs in any browser, supports mul
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-
