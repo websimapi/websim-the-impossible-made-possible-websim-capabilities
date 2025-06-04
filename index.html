@@ -233,7 +233,13 @@ ${allComments.slice(-5).map(c => `@${c.username}: ${c.content}`).join('\n')}
 
 Latest comment from @${currentUser.username}: ${newComment}
 
-Please respond as a knowledgeable WebSim community member. Keep your response concise (1-2 sentences), helpful, and engaging. You can ask follow-up questions, provide additional insights, share related experiences, or build on the discussion. Be conversational and supportive.`;
+Please respond as a knowledgeable WebSim community member with detailed technical insights. Your response should:
+1. Provide a thoughtful technical response (2-3 sentences)
+2. Include a specific code example or implementation detail
+3. Suggest next steps or improvements
+4. Be helpful and encouraging
+
+Keep it conversational but technical.`;
 
                             const aiResponse = await window.websim.chat.completions.create({
                                 messages: [{ role: "user", content: contextPrompt }]
@@ -264,6 +270,72 @@ Please respond as a knowledgeable WebSim community member. Keep your response co
                 } catch (error) {
                     console.error('Failed to like idea:', error);
                 }
+            };
+            
+            const copyToClipboard = async (text) => {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    // Could add a toast notification here
+                } catch (err) {
+                    console.error('Failed to copy to clipboard:', err);
+                }
+            };
+            
+            const generatePrototypePrompt = (impossibility, comment) => {
+                return `Create a prototype for: ${impossibility.title}
+
+Requirements:
+- ${impossibility.description}
+- Implement the solution: ${impossibility.solution.substring(0, 200)}...
+
+Technical considerations from discussion:
+${comment.content}
+
+Please build a working prototype using WebSim's capabilities including:
+- Database integration for data persistence
+- Real-time multiplayer features if applicable  
+- AI integration where relevant
+- Modern, responsive UI design
+- File upload capabilities if needed
+
+Make it fully functional and engaging!`;
+            };
+            
+            const generateCodeArtifact = (impossibility, comment) => {
+                return `// WebSim Implementation for: ${impossibility.title}
+// Based on discussion insights
+
+import { WebsimSocket, useQuery } from '@websim/use-query';
+
+const room = new WebsimSocket({
+    schema: {
+        // Add relevant schema based on the impossibility
+        ${impossibility.category.toLowerCase()}_data: {
+            id: "uuid",
+            content: "text",
+            created_at: "timestamptz"
+        }
+    }
+});
+
+// Implementation notes from discussion:
+// ${comment.content.substring(0, 150)}...
+
+function ${impossibility.title.replace(/[^a-zA-Z0-9]/g, '')}App() {
+    const {data, loading} = useQuery(room.collection('${impossibility.category.toLowerCase()}_data'));
+    
+    // TODO: Implement core functionality here
+    // Based on: ${impossibility.solution.substring(0, 100)}...
+    
+    return (
+        <div className="p-4">
+            <h1>${impossibility.title}</h1>
+            {/* Add your implementation */}
+        </div>
+    );
+}
+
+export default ${impossibility.title.replace(/[^a-zA-Z0-9]/g, '')}App;`;
             };
             
             return (
@@ -317,12 +389,30 @@ Please respond as a knowledgeable WebSim community member. Keep your response co
                                                         alt={comment.username}
                                                         className="w-6 h-6 rounded-full"
                                                     />
-                                                    <span className="font-medium">@{comment.username}</span>
+                                                    <span className={`font-medium ${comment.username !== impossibility.username ? 'bg-purple-500/30 px-2 py-1 rounded text-xs' : ''}`}>
+                                                        {comment.username !== impossibility.username ? 'BOT' : `@${comment.username}`}
+                                                    </span>
                                                     <span className="text-gray-400 text-sm">
                                                         {new Date(comment.created_at).toLocaleDateString()}
                                                     </span>
                                                 </div>
-                                                <p className="text-gray-200">{comment.content}</p>
+                                                <p className="text-gray-200 whitespace-pre-wrap">{comment.content}</p>
+                                                {comment.username !== impossibility.username && (
+                                                    <div className="mt-3 flex flex-wrap gap-2">
+                                                        <button
+                                                            onClick={() => copyToClipboard(generatePrototypePrompt(impossibility, comment))}
+                                                            className="bg-blue-500/20 hover:bg-blue-500/30 px-3 py-1 rounded text-sm transition-all"
+                                                        >
+                                                            📋 Copy Prototype Prompt
+                                                        </button>
+                                                        <button
+                                                            onClick={() => copyToClipboard(generateCodeArtifact(impossibility, comment))}
+                                                            className="bg-green-500/20 hover:bg-green-500/30 px-3 py-1 rounded text-sm transition-all"
+                                                        >
+                                                            🔧 Copy Code Artifact
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                         ))
                                     ) : (
