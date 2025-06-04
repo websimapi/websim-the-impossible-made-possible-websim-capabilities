@@ -203,7 +203,7 @@
         function DetailModal({ impossibility, onClose }) {
             const [newComment, setNewComment] = useState('');
             const [isSubmitting, setIsSubmitting] = useState(false);
-            const {data: comments, loading: commentsLoading} = useQuery(room.collection('comment').filter({ impossibility_id: impossibility.id }));
+            const {data: comments, loading} = useQuery(room.collection('comment').filter({ impossibility_id: impossibility.id }));
             
             const submitComment = async () => {
                 if (!newComment.trim() || isSubmitting) return;
@@ -211,9 +211,10 @@
                 setIsSubmitting(true);
                 try {
                     const currentUser = await window.websim.getCurrentUser();
-                    await room.collection('comment').create({
+                    const userComment = await room.collection('comment').create({
                         impossibility_id: impossibility.id,
-                        content: newComment
+                        content: newComment,
+                        username: currentUser.username 
                     });
                     setNewComment('');
                     
@@ -246,7 +247,8 @@ Keep it conversational but technical.`;
 
                             await room.collection('comment').create({
                                 impossibility_id: impossibility.id,
-                                content: aiResponse.content
+                                content: aiResponse.content,
+                                username: 'WebSimBot'
                             });
                         } catch (error) {
                             console.error('Failed to generate AI response:', error);
@@ -376,7 +378,7 @@ export default ${impossibility.title.replace(/[^a-zA-Z0-9]/g, '')}App;`;
                                 <h3 className="text-xl font-semibold mb-4">💬 Comments ({comments?.length || 0})</h3>
                                 
                                 <div className="space-y-4 mb-6">
-                                    {commentsLoading ? (
+                                    {loading ? (
                                         <div className="text-center text-gray-400">Loading comments...</div>
                                     ) : comments?.length > 0 ? (
                                         comments.map(comment => (
@@ -387,9 +389,10 @@ export default ${impossibility.title.replace(/[^a-zA-Z0-9]/g, '')}App;`;
                                                         alt={comment.username}
                                                         className="w-6 h-6 rounded-full"
                                                     />
-                                                    <span className={`font-medium ${comment.username === 'WebSimBot' ? 'bg-purple-500/30 px-2 py-1 rounded text-xs' : ''}`}>
-                                                        {comment.username === 'WebSimBot' ? 'BOT' : `@${comment.username}`}
-                                                    </span>
+                                                    <span className="font-medium">@{comment.username}</span>
+                                                    {comment.username === 'WebSimBot' && (
+                                                        <span className="bg-purple-500/30 px-2 py-1 rounded text-xs">BOT</span>
+                                                    )}
                                                     <span className="text-gray-400 text-sm">
                                                         {new Date(comment.created_at).toLocaleDateString()}
                                                     </span>
@@ -577,6 +580,8 @@ Example: {"solution": "WebSim's database can be used to store [X], and its real-
             ));
 
             const impossibilities = impossibilitiesData || [];
+            
+            // Remove the useEffect that adds default impossibility
             
             const filteredImpossibilities = impossibilities?.filter(item => 
                 filter === 'all' || item.category === filter
