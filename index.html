@@ -146,7 +146,6 @@
                     id: "uuid",
                     impossibility_id: "uuid",
                     content: "text",
-                    username: "text",
                     created_at: "timestamptz"
                 }
             }
@@ -580,51 +579,6 @@ Example: {"solution": "WebSim's database can be used to store [X], and its real-
             ));
 
             const impossibilities = impossibilitiesData || [];
-            
-            // Add default impossibility on first load
-            useEffect(() => {
-                const addDefaultImpossibility = async () => {
-                    if (impossibilities && impossibilities.length === 0 && !loading) {
-                        try {
-                            const currentUser = await window.websim.getCurrentUser();
-                            await room.collection('impossibility').create({
-                                title: "You can't create a full desktop operating system in WebSim",
-                                description: "Creating a complete desktop operating system seems impossible in a web environment. Operating systems need low-level hardware access, file system management, process scheduling, device drivers, and complex window management - all things that browsers typically don't allow for security reasons.",
-                                solution: `Actually, WebSim makes this totally possible! Here's how:
-
-🗂️ **File System**: Use WebSim's database to create a virtual file system with folders, files, permissions, and metadata. Store file contents as text or binary data.
-
-🪟 **Window Manager**: Create draggable, resizable windows using HTML/CSS/JS with virtual desktop space. Use CSS Grid or absolute positioning for window management.
-
-📱 **Virtual Apps**: Build web-based applications that run "inside" the OS - text editors, calculators, games, file managers, even a web browser within the browser!
-
-🔄 **Process Management**: Use Web Workers for background processes and simulate multitasking with JavaScript's event loop.
-
-👥 **Multi-user Support**: WebSim's multiplayer capabilities let multiple users share the same OS instance, seeing each other's windows and collaborating in real-time.
-
-🎨 **Themes & Customization**: Use WebSim's tweakable parameters system to let users customize the OS appearance, taskbar, desktop wallpaper, etc.
-
-💾 **Persistent Storage**: Everything saves automatically with WebSim's database - user files, installed apps, system settings, desktop layouts.
-
-🤖 **AI Integration**: Built-in AI assistant using WebSim's LLM capabilities for voice commands, file searches, and smart suggestions.
-
-📁 **File Operations**: Upload/download real files using WebSim's file upload system, creating a bridge between the virtual OS and real file system.
-
-The result? A fully functional desktop OS that runs in any browser, supports multiple users, persists data, and feels surprisingly native!`,
-                                category: "Technical",
-                                likes: 0,
-                                username: currentUser.username 
-                            });
-                        } catch (error) {
-                            console.error('Failed to add default impossibility:', error);
-                        }
-                    }
-                };
-                
-                if (!loading) {
-                    addDefaultImpossibility();
-                }
-            }, [impossibilities, loading]);
             
             const filteredImpossibilities = impossibilities?.filter(item => 
                 filter === 'all' || item.category === filter
